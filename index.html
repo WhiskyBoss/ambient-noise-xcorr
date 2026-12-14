@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>環境噪聲互相關 Ambient Noise Correlation</title>
+<style>
+:root{--bg:#0a0f1e;--card:#121a30;--card2:#17223d;--ink:#e9eef9;--mut:#9fb0cc;--acc:#38bdf8;--acc2:#f472b6;--warn:#fbbf24;--line:#26355a}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;background:radial-gradient(1100px 520px at 88% -10%,#173a5e 0,transparent 55%),radial-gradient(900px 500px at -10% 0,#3b1d4e 0,transparent 55%),var(--bg);color:var(--ink);line-height:1.55}
+header{padding:2rem 1rem 1rem;max-width:1180px;margin:auto}
+.eyebrow{color:var(--acc);letter-spacing:.18em;font-size:.78rem;font-weight:700}
+h1{margin:.25rem 0 .4rem;font-size:clamp(1.6rem,4.5vw,2.5rem);line-height:1.2}
+.sub{color:var(--mut);max-width:62rem;margin:0}
+.badge{display:inline-block;background:#3b2f10;color:var(--warn);border:1px solid #6b5518;border-radius:999px;padding:.08rem .6rem;font-size:.8rem;font-weight:700;vertical-align:middle}
+main{max-width:1180px;margin:auto;padding:1rem;display:grid;gap:1rem}
+.grid{display:grid;gap:1rem;grid-template-columns:1fr}
+@media(min-width:920px){.grid{grid-template-columns:330px 1fr}.maps{grid-template-columns:1fr 1fr}}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;padding:1rem;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.card h2{margin:.1rem 0 .7rem;font-size:1.08rem}
+.card h3{margin:.9rem 0 .4rem;font-size:.98rem;color:var(--acc)}
+label{display:block;font-size:.88rem;color:var(--mut);margin:.65rem 0 .15rem}
+label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+select{width:100%;padding:.5rem;border-radius:9px;background:#0c1428;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.9rem}
+button{background:var(--acc);color:#03202f;border:0;border-radius:10px;padding:.62rem 1rem;font-weight:800;cursor:pointer;font-size:.95rem}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+button:active{transform:translateY(1px)}
+.check{display:flex;gap:.5rem;align-items:center;color:var(--ink);font-size:.92rem;margin:.55rem 0}
+.check input{width:1.05rem;height:1.05rem;accent-color:var(--acc)}
+canvas{width:100%;height:auto;display:block;background:#0a101f;border:1px solid var(--line);border-radius:12px}
+.maps{display:grid;gap:1rem;grid-template-columns:1fr}
+.figcap{color:var(--mut);font-size:.85rem;margin:.45rem 0 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:.6rem}
+.stat{background:#0c1428;border:1px solid var(--line);border-radius:12px;padding:.6rem .7rem}
+.stat .k{color:var(--mut);font-size:.78rem}.stat .v{font-size:1.22rem;font-weight:800;font-variant-numeric:tabular-nums}
+.stat .u{color:var(--mut);font-size:.78rem;font-weight:400}
+p{margin:.45rem 0}.mut{color:var(--mut)}code{background:#0c1428;padding:.05rem .35rem;border-radius:6px;color:var(--warn)}
+.formula{background:#0c1428;border-left:3px solid var(--acc);border-radius:0 10px 10px 0;padding:.6rem .8rem;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:auto;padding:0 1rem 2.2rem;color:var(--mut);font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+<div class="eyebrow">SEISMOLOGY LAB · 地震學實驗室 722</div>
+<h1>環境噪聲互相關 <span class="badge">合成噪聲示範</span></h1>
+<p class="sub">Ambient Noise Correlation：兩座測站整天只記錄到看似隨機的環境噪聲（海浪、風、人為活動）。把兩站的長時噪聲做<strong>互相關並長時間疊加</strong>，噪聲會互相抵消，兩站之間的<strong>格林函數</strong>（表面波傳播訊號）反而浮現出來——不用等地震，也能測量地下速度與頻散。</p>
+</header>
+<main>
+<div class="grid">
+<section class="card" aria-label="控制面板">
+<h2>🎛️ 實驗控制</h2>
+<label>測站間距 d<b id="v-dist">150 km</b></label>
+<input type="range" id="in-dist" min="60" max="300" step="10" value="150">
+<label>噪聲源分布</label>
+<select id="in-dist-src">
+<option value="uniform" selected>均勻分布（四面八方）</option>
+<option value="west">西側海洋為主（波由 A 向 B 傳）</option>
+<option value="east">東側海洋為主（波由 B 向 A 傳）</option>
+</select>
+<label>記錄長度（合成）</label>
+<select id="in-dur">
+<option value="32768">約 4.6 小時（4 個時段）</option>
+<option value="65536">約 9.1 小時（8 個時段）</option>
+<option value="131072" selected>約 18.2 小時（16 個時段）</option>
+</select>
+<label class="check"><input type="checkbox" id="in-whiten" checked> 頻譜白化 spectral whitening</label>
+<label class="check"><input type="checkbox" id="in-truth" checked> 顯示真實頻散曲線（對答案）</label>
+<h3>疊加進度</h3>
+<label>已疊加時段數<b id="v-stack">16 / 16</b></label>
+<input type="range" id="in-stack" min="1" max="16" step="1" value="16">
+<div class="row">
+<button id="btn-run">▶ 產生噪聲並互相關</button>
+<button id="btn-seed" class="ghost">🎲 換種子</button>
+</div>
+<p class="mut" style="font-size:.85rem">拖動「已疊加時段數」：只疊 1 段時互相關幾乎全是噪聲，疊得越多，±d/U 處的表面波訊號越清楚（SNR 約隨 √N 成長）。真實研究常疊加數月到數年。</p>
+</section>
+<div>
+<section class="card">
+<h2>📈 兩站噪聲記錄（前 300 秒）</h2>
+<canvas id="cv-noise" width="860" height="230"></canvas>
+<p class="figcap">測站 A（藍）與 B（粉）的合成環境噪聲，取樣率 2 Hz，頻帶約 0.03–0.25 Hz（週期 4–33 秒的表面波頻帶）。肉眼看不出任何共同訊號——訊號藏在統計裡。</p>
+</section>
+<div class="maps" style="margin-top:1rem">
+<section class="card">
+<h2>🌊 互相關函數 CCF（格林函數浮現）</h2>
+<canvas id="cv-ccf" width="560" height="340"></canvas>
+<p class="figcap" id="ccf-cap">正延遲（causal）峰 = 波由 A 傳到 B；負延遲（acausal）峰 = B 傳到 A。噪聲源不均勻時兩側振幅不對稱。</p>
+</section>
+<section class="card">
+<h2>🎯 頻散拾取（FTAN 窄頻包絡）</h2>
+<canvas id="cv-disp" width="560" height="340"></canvas>
+<p class="figcap">對 CCF 的對稱分量（causal 與 acausal 平均）做窄頻濾波，包絡峰值延遲 t(f) 給出群速度 U(f)=d/t(f)（粉點）。長週期（低頻）表面波穿透較深、速度較快——正常頻散。</p>
+</section>
+</div>
+<section class="card" style="margin-top:1rem">
+<h2>📊 診斷</h2>
+<div class="stats">
+<div class="stat"><div class="k">正延遲峰值 lag</div><div class="v" id="st-lag">—</div></div>
+<div class="stat"><div class="k">推估平均群速度 d/lag</div><div class="v" id="st-vel">—</div></div>
+<div class="stat"><div class="k">目前疊加 SNR</div><div class="v" id="st-snr">—</div></div>
+<div class="stat"><div class="k">causal / acausal 振幅比</div><div class="v" id="st-ratio">—</div></div>
+<div class="stat"><div class="k">記錄長度</div><div class="v" id="st-dur">—</div></div>
+</div>
+<canvas id="cv-snr" width="860" height="200" style="margin-top:.8rem"></canvas>
+<p class="figcap">SNR 隨疊加時段數的成長（虛線為 √N 參考趨勢）。</p>
+</section>
+</div>
+</div>
+<section class="card">
+<h2>🧠 原理：為什麼噪聲相關能給出格林函數？</h2>
+<p>每個噪聲源發出的波先後抵達兩站，時間差取決於源的方位：沿測站連線方向（end-fire）的源給出最大時間差 ±d/c，其貢獻在互相關中<strong>同相疊加</strong>（stationary phase）；其他方位的貢獻相位隨機、長時間平均後抵消。結果：</p>
+<div class="formula">C_AB(τ) = ⟨ a(t) · b(t+τ) ⟩ &nbsp;∝&nbsp; G_AB(τ) + G_AB(−τ)（格林函數及其時間反轉）</div>
+<p>實作流程（本頁真實執行）：① 合成 180 個隨機方位噪聲源，依頻率相依的相速度 c(f) 計算每源到兩站的相位延遲，在頻域合成兩站噪聲；② 切成 68 分鐘時段，逐段做<strong>頻譜白化</strong>（壓制單一頻率主導、平衡頻帶）後以 FFT 互相關；③ 逐段疊加（stacking）；④ 對 CCF 對稱分量（兩側平均，壓制單側噪聲）做窄頻濾波 + 包絡（FTAN 思路）拾取各頻率的群速度，得到頻散曲線，之後可反演地下 Vs 構造。</p>
+<p class="mut">簡化說明（合成噪聲示範）：一維站距、單一表面波模式、相速度模型 c(f)=2.9+1.1·exp(−f/0.08) km/s 為教學設定；未模擬衰減、散射、儀器響應與真實噪聲源時變性。記錄長度僅數小時（真實研究為數月以上），故 SNR 偏低屬正常示範。</p>
+</section>
+</main>
+<footer>
+<p>免責聲明：本網站為非營利教育用途之教學示範，所有噪聲記錄均為合成（synthetic）示意資料，不代表任何真實測站或地下構造，亦不構成地質、工程或防災建議。</p>
+</footer>
+<script>
+"use strict";
+/* ===== Core: FFT, synthetic ambient noise, cross-correlation, dispersion picking ===== */
+function createRng(seed){var s=(seed>>>0)||1;return function(){s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+function fft(re,im,inverse){var n=re.length,i,j,bit,len,k;
+ for(i=1,j=0;i<n;i++){bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+  if(i<j){var tr=re[i];re[i]=re[j];re[j]=tr;var ti=im[i];im[i]=im[j];im[j]=ti;}}
+ for(len=2;len<=n;len<<=1){var ang=(inverse?2:-2)*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang);
+  for(i=0;i<n;i+=len){var cwr=1,cwi=0;
+   for(k=0;k<len/2;k++){var ur=re[i+k],ui=im[i+k];
+    var vr=re[i+k+len/2]*cwr-im[i+k+len/2]*cwi,vi=re[i+k+len/2]*cwi+im[i+k+len/2]*cwr;
+    re[i+k]=ur+vr;im[i+k]=ui+vi;re[i+k+len/2]=ur-vr;im[i+k+len/2]=ui-vi;
+    var nwr=cwr*wr-cwi*wi;cwi=cwr*wi+cwi*wr;cwr=nwr;}}}
+ if(inverse)for(i=0;i<n;i++){re[i]/=n;im[i]/=n;}}
+/* Teaching dispersion model: phase velocity (km/s) vs frequency (Hz). */
+function phaseVel(f){return 2.9+1.1*Math.exp(-f/0.08);}
+function groupVel(f){var h=1e-4;
+ function k(x){return 2*Math.PI*x/phaseVel(x);}
+ return 2*Math.PI*(2*h)/(k(f+h)-k(f-h));}
+/* Synthesise station noise in the frequency domain.
+   Each source k at azimuth theta (propagation direction) contributes the same
+   random spectrum to both stations with phase delays -/+ pi*f*d*cos(theta)/c(f),
+   i.e. arrival-time difference d*cos(theta)/c(f). Dispersion is built in. */
+function generateNoise(o){o=o||{};
+ var N=o.N||131072,fs=o.fs||2,d=o.d||150,nSrc=o.nSrc||180,dist=o.dist||"uniform";
+ var rng=createRng(o.seed||11),thetas=[],k,bin;
+ for(k=0;k<nSrc;k++){var th;
+  if(dist==="west")th=(rng()*2-1)*0.9;
+  else if(dist==="east")th=Math.PI+(rng()*2-1)*0.9;
+  else th=rng()*2*Math.PI;
+  thetas.push(Math.cos(th));}
+ var Ar=new Float64Array(N),Ai=new Float64Array(N),Br=new Float64Array(N),Bi=new Float64Array(N);
+ for(bin=1;bin<N/2;bin++){var f=bin*fs/N;if(f<0.025||f>0.28)continue;
+  var shape=Math.exp(-Math.pow((f-0.11)/0.075,2))+0.25;
+  var coef=Math.PI*f*d/phaseVel(f);
+  var ar=0,ai=0,br=0,bi=0;
+  for(k=0;k<nSrc;k++){var sr=(rng()*2-1)*shape,si=(rng()*2-1)*shape;
+   var half=coef*thetas[k],cr=Math.cos(half),ci=Math.sin(half);
+   ar+=sr*cr-si*ci;ai+=sr*ci+si*cr;   /* A: exp(+i*half) */
+   br+=sr*cr+si*ci;bi+=-sr*ci+si*cr;} /* B: exp(-i*half) */
+  Ar[bin]=ar;Ai[bin]=ai;Br[bin]=br;Bi[bin]=bi;
+  Ar[N-bin]=ar;Ai[N-bin]=-ai;Br[N-bin]=br;Bi[N-bin]=-bi;}
+ fft(Ar,Ai,true);fft(Br,Bi,true);
+ [Ar,Br].forEach(function(x){var s=0,i;for(i=0;i<x.length;i++)s+=x[i]*x[i];
+  s=Math.sqrt(s/x.length)||1;for(i=0;i<x.length;i++)x[i]/=s;});
+ return{a:Ar,b:Br,fs:fs,N:N,d:d};}
+/* FFT cross-correlation C(lag)=sum_t a(t) b(t+lag), optional spectral whitening. */
+function crossCorrelate(a,b,fs,whiten){var n=a.length,M=n*2,i;
+ var Ar=new Float64Array(M),Ai=new Float64Array(M),Br=new Float64Array(M),Bi=new Float64Array(M);
+ Ar.set(a);Br.set(b);fft(Ar,Ai,false);fft(Br,Bi,false);
+ var Cr=new Float64Array(M),Ci=new Float64Array(M);
+ for(i=0;i<M;i++){var f=Math.abs(i<=M/2?i*fs/M:(i-M)*fs/M);
+  var cr=Ar[i]*Br[i]+Ai[i]*Bi[i],ci=Ar[i]*Bi[i]-Ai[i]*Br[i]; /* conj(A)*B */
+  if(whiten){var m=Math.hypot(cr,ci)||1,band=(f>=0.03&&f<=0.25)?1:0;cr=cr/m*band;ci=ci/m*band;}
+  Cr[i]=cr;Ci[i]=ci;}
+ fft(Cr,Ci,true);
+ var lags=new Float64Array(n),vals=new Float64Array(n);
+ for(i=0;i<n;i++){var lag=i-n/2;lags[i]=lag/fs;vals[i]=Cr[((lag%M)+M)%M];}
+ return{lags:lags,vals:vals};}
+function peakIn(cc,lo,hi){var bi=-1,bv=-Infinity;
+ for(var i=0;i<cc.lags.length;i++)if(cc.lags[i]>=lo&&cc.lags[i]<=hi&&cc.vals[i]>bv){bv=cc.vals[i];bi=i;}
+ return{lag:cc.lags[bi],val:bv,index:bi};}
+function snrOf(cc,d){var p=peakIn(cc,d/4.6,d/2.0),s=0,c=0;
+ for(var i=0;i<cc.lags.length;i++){var L=Math.abs(cc.lags[i]);
+  if(L>150&&L<500){s+=cc.vals[i]*cc.vals[i];c++;}}
+ var rms=c?Math.sqrt(s/c):0;
+ return{peakLag:p.lag,peakVal:p.val,noiseRms:rms,snr:rms>0?p.val/rms:0};}
+/* Cumulative stacking over fixed-length segments. */
+function stackSegments(noise,segLen,whiten){var nSeg=Math.floor(noise.N/segLen),stacks=[],acc=null;
+ for(var k=0;k<nSeg;k++){
+  var cc=crossCorrelate(noise.a.slice(k*segLen,(k+1)*segLen),
+                        noise.b.slice(k*segLen,(k+1)*segLen),noise.fs,whiten);
+  if(!acc)acc={lags:cc.lags,vals:Float64Array.from(cc.vals)};
+  else for(var i=0;i<acc.vals.length;i++)acc.vals[i]+=cc.vals[i];
+  var avg={lags:acc.lags,vals:acc.vals.map(function(v){return v/(k+1);})};
+  var sn=snrOf(avg,noise.d);
+  stacks.push({k:k+1,ccf:avg,snr:sn.snr,peakLag:sn.peakLag,peakVal:sn.peakVal});}
+ return stacks;}
+/* FTAN-style picking on the symmetric component (causal+acausal average,
+   standard practice: it suppresses one-sided noise): narrowband-filter,
+   envelope peak -> group velocity U = d / t_peak. */
+function symmetricComponent(cc){var n=cc.vals.length,out=new Float64Array(n),i;
+ for(i=0;i<n;i++){var j=n-i;out[i]=0.5*(cc.vals[i]+(j>=0&&j<n?cc.vals[j]:0));}
+ return{lags:cc.lags,vals:out};}
+function pickDispersion(cc,fs,d,freqs){var sym=symmetricComponent(cc);
+ var M=sym.vals.length,out=[];
+ freqs.forEach(function(f0){
+  var re=Float64Array.from(sym.vals),im=new Float64Array(M);fft(re,im,false);
+  for(var i=0;i<M;i++){var f=i<=M/2?i*fs/M:(i-M)*fs/M;
+   var g=Math.exp(-Math.pow((Math.abs(f)-f0)/(0.35*f0+0.008),2));
+   var w=f>0?2*g:0;re[i]*=w;im[i]*=w;}
+  fft(re,im,true);
+  var bi=-1,bv=-1,env=new Float64Array(M);
+  for(i=0;i<M;i++){env[i]=Math.hypot(re[i],im[i]);
+   var lag=cc.lags[i];
+   if(lag>d/4.2&&lag<d/2.2&&env[i]>bv){bv=env[i];bi=i;}}
+  var lagPick=cc.lags[bi];
+  if(bi>0&&bi<M-1){var y0=Math.log(env[bi-1]+1e-30),y1=Math.log(env[bi]+1e-30),y2=Math.log(env[bi+1]+1e-30);
+   var den=y0-2*y1+y2;if(den!==0)lagPick+=(0.5*(y0-y2)/den)/fs;}
+  out.push({f:f0,period:1/f0,lag:lagPick,U:d/lagPick,Utrue:groupVel(f0),ctrue:phaseVel(f0)});});
+ return out;}
+var PICK_FREQS=[0.04,0.05,0.06,0.08,0.10,0.13,0.16,0.20];
+function runExperiment(o){o=o||{};
+ var noise=generateNoise({N:o.N||131072,fs:2,d:o.d||150,dist:o.dist||"uniform",
+  seed:o.seed||11,nSrc:o.nSrc||180});
+ var segLen=o.segLen||8192;
+ var stacks=stackSegments(noise,segLen,o.whiten!==false);
+ var finalCcf=stacks[stacks.length-1].ccf;
+ var picks=pickDispersion(finalCcf,noise.fs,noise.d,PICK_FREQS);
+ var pos=peakIn(finalCcf,noise.d/4.6,noise.d/2.0);
+ var neg=peakIn(finalCcf,-noise.d/2.0,-noise.d/4.6);
+ return{noise:noise,stacks:stacks,finalCcf:finalCcf,picks:picks,
+  posPeak:pos,negPeak:neg,ratio:neg.val!==0?pos.val/neg.val:0,
+  durationH:noise.N/noise.fs/3600};}
+</script>
+<script>
+"use strict";
+/* ===== UI ===== */
+var state={seed:11,result:null,stackShown:16};
+function $(id){return document.getElementById(id);}
+function ctxOf(id){var cv=$(id);if(!cv||!cv.getContext)return null;try{return cv.getContext("2d");}catch(e){return null;}}
+function axes(ctx,W,H,padL,padR,padT,padB){ctx.strokeStyle="#26355a";ctx.lineWidth=1;
+ ctx.strokeRect(padL,padT,W-padL-padR,H-padT-padB);}
+function drawNoise(){var ctx=ctxOf("cv-noise");if(!ctx||!state.result)return;
+ var cv=$("cv-noise"),W=cv.width,H=cv.height,padL=44,padR=14,padT=14,padB=30,pw=W-padL-padR,ph=H-padT-padB;
+ var n=state.result.noise,show=600;ctx.clearRect(0,0,W,H);axes(ctx,W,H,padL,padR,padT,padB);
+ [["a","#38bdf8",0.27,"測站 A"],["b","#f472b6",0.74,"測站 B"]].forEach(function(cfg){
+  var x=n[cfg[0]],max=0,i;for(i=0;i<show;i++)max=Math.max(max,Math.abs(x[i]));
+  var mid=padT+ph*cfg[2],amp=ph*0.20/(max||1);
+  ctx.strokeStyle=cfg[1];ctx.lineWidth=1.4;ctx.beginPath();
+  for(i=0;i<show;i++){var px=padL+pw*i/(show-1),py=mid-x[i]*amp;
+   if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+  ctx.stroke();ctx.fillStyle=cfg[1];ctx.font="700 13px system-ui";ctx.textAlign="left";
+  ctx.fillText(cfg[3],padL+8,mid-ph*0.20+4);});
+ ctx.fillStyle="#9fb0cc";ctx.font="12px system-ui";ctx.textAlign="center";
+ [0,60,120,180,240,300].forEach(function(t){ctx.fillText(t+"",padL+pw*t/300,H-14);});
+ ctx.fillText("時間 (s)",padL+pw/2,H-2);}
+function currentStack(){var r=state.result;if(!r)return null;
+ var k=Math.max(1,Math.min(state.stackShown,r.stacks.length));return r.stacks[k-1];}
+function drawCcf(){var ctx=ctxOf("cv-ccf"),st=currentStack();if(!ctx||!st)return;
+ var cv=$("cv-ccf"),W=cv.width,H=cv.height,padL=50,padR=14,padT=16,padB=36,pw=W-padL-padR,ph=H-padT-padB;
+ var cc=st.ccf,lim=130,max=0,i;
+ for(i=0;i<cc.lags.length;i++)if(Math.abs(cc.lags[i])<=lim)max=Math.max(max,Math.abs(cc.vals[i]));
+ max=max||1;ctx.clearRect(0,0,W,H);axes(ctx,W,H,padL,padR,padT,padB);
+ var midY=padT+ph/2;
+ ctx.strokeStyle="#3d5280";ctx.beginPath();ctx.moveTo(padL,midY);ctx.lineTo(padL+pw,midY);ctx.stroke();
+ var d=state.result.noise.d;
+ [-1,1].forEach(function(sgn){var x=padL+pw*(sgn*d/2.9+lim)/(2*lim);
+  ctx.strokeStyle="rgba(251,191,36,0.55)";ctx.setLineDash([5,5]);
+  ctx.beginPath();ctx.moveTo(x,padT);ctx.lineTo(x,padT+ph);ctx.stroke();ctx.setLineDash([]);});
+ ctx.fillStyle="#fbbf24";ctx.font="12px system-ui";ctx.textAlign="center";
+ ctx.fillText("預期 ±d/U",padL+pw*(d/2.9+lim)/(2*lim),padT+14);
+ ctx.strokeStyle="#38bdf8";ctx.lineWidth=1.8;ctx.beginPath();var started=false;
+ for(i=0;i<cc.lags.length;i++){var L=cc.lags[i];if(Math.abs(L)>lim)continue;
+  var px=padL+pw*(L+lim)/(2*lim),py=midY-cc.vals[i]/max*(ph/2-8);
+  if(!started){ctx.moveTo(px,py);started=true;}else ctx.lineTo(px,py);}
+ ctx.stroke();ctx.lineWidth=1;
+ ctx.fillStyle="#9fb0cc";ctx.font="12px system-ui";
+ [-120,-60,0,60,120].forEach(function(t){ctx.fillText(t+"",padL+pw*(t+lim)/(2*lim),H-20);});
+ ctx.fillText("延遲 lag (s)　← B→A　|　A→B →",padL+pw/2,H-5);
+ ctx.textAlign="left";ctx.fillStyle="#e9eef9";ctx.font="700 13px system-ui";
+ ctx.fillText("疊加 "+st.k+" 段 · SNR "+st.snr.toFixed(1),padL+8,padT+16);}
+function drawDisp(){var ctx=ctxOf("cv-disp");if(!ctx||!state.result)return;
+ var cv=$("cv-disp"),W=cv.width,H=cv.height,padL=50,padR=16,padT=16,padB=38,pw=W-padL-padR,ph=H-padT-padB;
+ var fmin=0.03,fmax=0.22,umin=2.4,umax=3.9;
+ function X(f){return padL+pw*(f-fmin)/(fmax-fmin);}
+ function Y(u){return padT+ph*(1-(u-umin)/(umax-umin));}
+ ctx.clearRect(0,0,W,H);axes(ctx,W,H,padL,padR,padT,padB);
+ ctx.font="12px system-ui";ctx.fillStyle="#9fb0cc";
+ [2.6,3.0,3.4,3.8].forEach(function(u){ctx.textAlign="right";ctx.fillText(u.toFixed(1),padL-6,Y(u)+4);
+  ctx.strokeStyle="#1d2a47";ctx.beginPath();ctx.moveTo(padL,Y(u));ctx.lineTo(padL+pw,Y(u));ctx.stroke();});
+ ctx.textAlign="center";
+ [0.04,0.08,0.12,0.16,0.20].forEach(function(f){ctx.fillText(f.toFixed(2),X(f),H-22);});
+ ctx.fillText("頻率 f (Hz)（左：長週期）",padL+pw/2,H-6);
+ ctx.save();ctx.translate(14,padT+ph/2);ctx.rotate(-Math.PI/2);ctx.fillText("速度 (km/s)",0,0);ctx.restore();
+ if($("in-truth").checked){
+  ctx.strokeStyle="rgba(56,189,248,0.65)";ctx.lineWidth=2;ctx.beginPath();
+  for(var i=0;i<=60;i++){var f=fmin+(fmax-fmin)*i/60;
+   if(i===0)ctx.moveTo(X(f),Y(groupVel(f)));else ctx.lineTo(X(f),Y(groupVel(f)));}
+  ctx.stroke();
+  ctx.strokeStyle="rgba(159,176,204,0.5)";ctx.setLineDash([5,5]);ctx.beginPath();
+  for(i=0;i<=60;i++){f=fmin+(fmax-fmin)*i/60;
+   if(i===0)ctx.moveTo(X(f),Y(phaseVel(f)));else ctx.lineTo(X(f),Y(phaseVel(f)));}
+  ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1;
+  ctx.fillStyle="#38bdf8";ctx.textAlign="left";ctx.fillText("真實群速度 U(f)",X(0.135),Y(groupVel(0.135))-8);
+  ctx.fillStyle="#9fb0cc";ctx.fillText("真實相速度 c(f)",X(0.135),Y(phaseVel(0.135))-8);}
+ state.result.picks.forEach(function(p){
+  ctx.fillStyle="#f472b6";ctx.beginPath();ctx.arc(X(p.f),Y(p.U),5,0,2*Math.PI);ctx.fill();
+  ctx.strokeStyle="#fff";ctx.lineWidth=1.2;ctx.stroke();ctx.lineWidth=1;});
+ ctx.fillStyle="#f472b6";ctx.textAlign="left";ctx.font="700 12px system-ui";
+ ctx.fillText("● 拾取值（最終疊加）",padL+8,padT+16);}
+function drawSnr(){var ctx=ctxOf("cv-snr");if(!ctx||!state.result)return;
+ var cv=$("cv-snr"),W=cv.width,H=cv.height,padL=50,padR=16,padT=14,padB=32,pw=W-padL-padR,ph=H-padT-padB;
+ var stacks=state.result.stacks,ymax=0;
+ stacks.forEach(function(s){ymax=Math.max(ymax,s.snr);});ymax=(ymax||1)*1.15;
+ function X(k){return padL+(stacks.length===1?pw/2:pw*(k-1)/(stacks.length-1));}
+ function Y(v){return padT+ph*(1-v/ymax);}
+ ctx.clearRect(0,0,W,H);axes(ctx,W,H,padL,padR,padT,padB);
+ ctx.strokeStyle="rgba(251,191,36,0.6)";ctx.setLineDash([5,5]);ctx.beginPath();
+ var base=stacks[0].snr||1;
+ stacks.forEach(function(s,i){var v=base*Math.sqrt(s.k);
+  if(i===0)ctx.moveTo(X(s.k),Y(v));else ctx.lineTo(X(s.k),Y(v));});
+ ctx.stroke();ctx.setLineDash([]);
+ ctx.strokeStyle="#38bdf8";ctx.lineWidth=2.2;ctx.beginPath();
+ stacks.forEach(function(s,i){if(i===0)ctx.moveTo(X(s.k),Y(s.snr));else ctx.lineTo(X(s.k),Y(s.snr));});
+ ctx.stroke();ctx.lineWidth=1;
+ stacks.forEach(function(s){ctx.fillStyle=s.k===state.stackShown?"#f472b6":"#38bdf8";
+  ctx.beginPath();ctx.arc(X(s.k),Y(s.snr),s.k===state.stackShown?5:3.4,0,2*Math.PI);ctx.fill();});
+ ctx.fillStyle="#9fb0cc";ctx.font="12px system-ui";ctx.textAlign="center";
+ stacks.forEach(function(s){if(s.k===1||s.k%4===0||s.k===stacks.length)ctx.fillText(s.k+"",X(s.k),H-16);});
+ ctx.fillText("疊加時段數（每段約 68 分鐘）",padL+pw/2,H-3);
+ ctx.textAlign="right";ctx.fillText(ymax.toFixed(0),padL-6,padT+10);}
+function render(){var r=state.result,st=currentStack();if(!r||!st)return;
+ drawNoise();drawCcf();drawDisp();drawSnr();
+ $("v-stack").textContent=st.k+" / "+r.stacks.length;
+ $("st-lag").innerHTML=st.peakLag.toFixed(1)+' <span class="u">s</span>';
+ $("st-vel").innerHTML=(r.noise.d/st.peakLag).toFixed(2)+' <span class="u">km/s</span>';
+ $("st-snr").textContent=st.snr.toFixed(1);
+ $("st-ratio").textContent=r.ratio.toFixed(2);
+ $("st-dur").innerHTML=r.durationH.toFixed(1)+' <span class="u">小時</span>';}
+function readOpts(){return{d:+$("in-dist").value,dist:$("in-dist-src").value,
+ N:+$("in-dur").value,whiten:$("in-whiten").checked,seed:state.seed};}
+function runAll(opts){state.result=runExperiment(opts||readOpts());
+ var n=state.result.stacks.length,slider=$("in-stack");
+ slider.max=n;state.stackShown=n;slider.value=n;render();return state.result;}
+$("in-dist").addEventListener("input",function(){$("v-dist").textContent=$("in-dist").value+" km";});
+$("in-stack").addEventListener("input",function(){state.stackShown=+$("in-stack").value;render();});
+$("in-truth").addEventListener("change",render);
+$("btn-run").addEventListener("click",function(){runAll();});
+$("btn-seed").addEventListener("click",function(){state.seed=(state.seed*9301+49297)%233280+1;runAll();});
+if(typeof setTimeout==="function")setTimeout(function(){try{runAll();}catch(e){/* headless guard */}},40);
+window.__app={createRng:createRng,fft:fft,phaseVel:phaseVel,groupVel:groupVel,
+ generateNoise:generateNoise,crossCorrelate:crossCorrelate,peakIn:peakIn,snrOf:snrOf,
+ stackSegments:stackSegments,symmetricComponent:symmetricComponent,pickDispersion:pickDispersion,runExperiment:runExperiment,
+ runAll:runAll,PICK_FREQS:PICK_FREQS,state:state};
+</script>
+</body>
+</html>
